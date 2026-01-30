@@ -617,10 +617,194 @@ project-root/
 
 ---
 
+### 2025-01-30 讨论 #8：Git Commit 前置检查（v0.2.1）
+
+#### 问题
+
+测试中发现 CLAUDE.md 对 AI 的约束太「软」，AI 容易忘记或偷懒，不遵守 context 同步规则。
+
+#### 目标
+
+在 git commit 前加硬性检查，确保 AI 在提交前完成 ai-context 的同步。
+
+#### 方案调研
+
+**Git 原生 hook**：
+- 只能执行脚本（shell、python）
+- 无法调用 skill
+- `.git/hooks/` 不被 git 追踪，需要额外安装步骤
+
+**Claude Code hook 机制**：
+- 支持 `PreToolUse`、`PostToolUse` 等事件
+- **不支持原生的 `PreCommit` 事件**（待实现特性）
+- 可以用 `PreToolUse` + `Bash` matcher 拦截 git commit 命令
+- 支持 `type: "command"`（脚本）和 `type: "prompt"`（LLM）
+
+#### 决定
+
+使用 Claude Code 的 `PreToolUse` hook + `type: "prompt"`
+
+**理由**：
+- 可以调用 skill（ai-context-lint）
+- AI 能理解上下文，灵活处理
+- 避免「脚本 deny → AI 修复 → 再次 deny」的死循环问题
+- 性能开销可接受（只判断是否包含 git commit）
+
+#### 配置方案
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "检查命令是否包含 git commit。如果不是，直接放行。如果是，先执行 ai-context-lint 检查本次提交涉及的文件是否符合 ai-context 规范。检查通过则放行，不通过则阻止并说明原因。"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**效果**：
+- 非 commit 命令 → 快速放行
+- commit 命令 → 触发 lint 检查 → 通过才放行
+- AI 修复后再 commit → lint 通过 → 正常提交
+
+---
+
+### 2025-01-30 讨论 #9：Memory 结构重构（v0.2.1）
+
+#### 问题
+
+测试中发现 AI 把 git commit 信息或无关内容写到「AI 讨论记录」区域，没有记录真正有价值的技术讨论。
+
+#### 用户真实需求
+
+「经验教训」— 记录踩过的坑、问题排查过程、解决方案，帮助后续 AI 避免重复踩坑。
+
+用户提供的理想格式示例：
+```markdown
+## 背景
+项目重启后，首次 API 请求会卡住约 60 秒
+
+## 问题排查
+通过添加调试钩子定位问题：
+- MCP 工具连接正常（约 2.6 秒）
+- AsyncClient 创建正常（约 26ms）
+- **首次 API 调用超时约 60 秒**，然后自动重试成功
+
+## 根本原因
+OpenRouter 代理服务器首次连接需要预热
+
+## 解决方案
+在应用启动时发送预热请求
+```
+
+#### 决定
+
+将原「AI 讨论记录」拆分为两个 section：
+
+1. **经验教训**（放在前面，优先级更高）
+   - 记录：踩过的坑、问题排查、解决方案
+   - 格式：现象 → 原因 → 方案 → 详细链接（可选）
+   - 目的：避免重复踩坑
+
+2. **设计决策**（放在后面）
+   - 记录：技术选型、架构决定、设计讨论
+   - 格式：决定 → 原因 → 详细链接（可选）
+   - 目的：理解为什么这样设计
+
+#### 精简原则
+
+两个 section 都要**精简**：
+- 粗粒度：放在 CLAUDE.md，一眼能扫完
+- 细粒度：链接到 `.ai-context/discussions/` 目录
+
+#### 跨 Session 规则
+
+新增 AI 指令，要求：
+1. 新 session 开始时，先阅读「经验教训」和「设计决策」
+2. 遇到问题时，先搜索「经验教训」看是否有类似案例
+3. 做出重要决策时，记录到「设计决策」
+4. 解决了复杂问题时，记录到「经验教训」
+
+---
+
+### 2025-01-30 讨论 #10：ai-context-lint Skill 设计（v0.2.1）
+
+#### 目的
+
+为 Git Commit hook 提供检查能力，确保 AI 在提交前完成 context 同步。
+
+#### 设计要点
+
+**检查范围**：
+- `--staged`：只检查 git staged 文件（hook 场景）
+- `--path <path>`：检查指定路径
+- 无参数：检查整个项目
+
+**检查深度**：
+- `--simple`（默认）：结构检查，速度快
+- `--full`：内容同步检查，更彻底
+
+#### 简单检查（--simple）
+
+**目录级**：
+- 目录是否有 CLAUDE.md
+- CLAUDE.md 是否有必要字段（Path、Purpose、Structure）
+- Structure 中列出的文件/目录是否存在
+
+**文件级**：
+- 代码文件是否有对应的 context（@ai-context 或 files.yaml）
+- @ai-context 标记是否完整
+
+**删除检测**（--staged 模式）：
+- 删除的文件是否已从 files.yaml 或 Structure 中移除
+
+#### 完整检查（--full）
+
+在简单检查基础上增加：
+- Structure 是否与目录实际内容一致
+- @path 是否与文件实际路径一致
+- @provides 是否与代码实际导出一致
+- @internal 中引用的模块是否存在
+
+#### Hook 集成
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "检查命令是否包含 git commit。如果不是，直接放行。如果是，先执行 ai-context-lint --staged --simple 检查本次提交涉及的文件是否符合 ai-context 规范。检查通过则放行，不通过则阻止并说明原因。"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+#### 确认
+
+用户确认：简单检查足够支持 hook 场景的需求。
+
+---
+
 ## 下一步
 1. ~~更新 `ai-context-init` Skill~~（已完成）
 2. ~~创建 `ai-context-upgrade` Skill~~（已完成）
 3. ~~创建 `ai-context-shared` Skill~~（已完成）
 4. ~~创建 `ai-context-migrate` Skill~~（已完成）
-5. 创建 `ai-context-lint` Skill
+5. ~~创建 `ai-context-lint` Skill~~（已完成 - v0.2.1）
 6. 创建 `ai-context-plugin` Skill
+7. ~~实现 Git Commit 前置检查 hook~~（已完成 - v0.2.1，集成在 lint skill 文档中）

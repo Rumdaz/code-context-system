@@ -1,11 +1,11 @@
 ---
 name: ai-context-migrate
-description: 将已有项目迁移到 AI Context 管理系统 v0.2.0。当用户说"迁移到 ai-context"、"migrate to ai-context"、"给现有项目添加 ai-context"，或想为已有代码库添加 AI 友好的上下文管理时使用此 skill。采用讨论式分析，与用户协商后再生成 context 文件。
+description: 将已有项目迁移到 AI Context 管理系统 v0.2.1。当用户说"迁移到 ai-context"、"migrate to ai-context"、"给现有项目添加 ai-context"，或想为已有代码库添加 AI 友好的上下文管理时使用此 skill。采用讨论式分析，与用户协商后再生成 context 文件。
 ---
 
 # AI Context Migrate
 
-将已有项目迁移到 AI Context 管理系统 v0.2.0。
+将已有项目迁移到 AI Context 管理系统 v0.2.1。
 
 ## 前置步骤
 
@@ -144,13 +144,18 @@ AI：好的，我来读取 src/services/ 下的文件...
    - YAML frontmatter（版本、语言）
    - AI 指令（从 shared 模板获取）
    - 项目 context（基于分析结果）
-   - AI 讨论记录（记录迁移分析过程）
+   - 经验教训（初始为空或记录已知问题）
+   - 设计决策（记录迁移分析过程）
 
 2. **子目录 CLAUDE.md**
    - 按讨论确认的目录生成
    - 职责描述基于分析和讨论
 
-3. **文件级 Context（如果选择）**
+3. **`.ai-context/discussions/` 目录**
+   - 创建目录结构
+   - 保存详细的迁移分析讨论
+
+4. **文件级 Context（如果选择）**
    - 方案 A：创建 `.ai-context/files.yaml`
    - 方案 B：提示用户将逐步添加侵入式注释（或批量添加）
 
@@ -162,11 +167,14 @@ AI：好的，我来读取 src/services/ 下的文件...
 迁移完成！已创建：
 - 6 个 CLAUDE.md 文件
 - 3 个 .ai-context/files.yaml 文件
+- 1 个 .ai-context/discussions/ 目录
 
 后续建议：
 1. 运行 `ai-context-lint` 检查完整性
 2. 使用 `ai-context-plugin` 添加所需插件（如 TDD Mode）
 3. 在开发过程中保持 context 同步更新
+4. 遇到问题解决后记录到「经验教训」
+5. 做出重要决策后记录到「设计决策」
 ```
 
 ## 文件级 Context 详细说明
@@ -232,27 +240,29 @@ grep -r --include="*.py" -Pzo '(?s)@ai-context-start.*?@ai-context-end' /src/
 
 这样可以显著减少 token 消耗，只在需要深入阅读时才读取完整文件。
 
-## 讨论记录保存
+## 记录保存
 
 ### 粗粒度（CLAUDE.md）
 
+使用「经验教训」和「设计决策」两个 section：
+
 ```markdown
-# AI 讨论记录
+# 经验教训
 
-## 2025-01-30: 项目迁移分析
+（迁移时如果发现已知问题，记录在此）
 
-**背景**：
-将现有 Python 后端项目迁移到 AI Context System
+---
 
-**讨论要点**：
-- utils/ 和 helpers/ 合并，统一到 utils/
-- legacy/ 确认废弃，不生成 context
-- 确认入口点为 main.py
+# 设计决策
 
-**结论**：
-- 生成 6 个目录级 CLAUDE.md
-- 使用独立文件方案（.ai-context/files.yaml）做文件级 context
-- 遗留代码标记但暂不处理
+### 2025-01-30: 项目迁移分析
+- **决定**：生成 6 个目录级 CLAUDE.md，使用独立文件方案
+- **原因**：企业项目，需要零侵入
+- **详细**：→ .ai-context/discussions/2025-01-30-migrate-analysis.md
+
+### 2025-01-30: 目录整理
+- **决定**：utils/ 和 helpers/ 保持现状，暂不合并
+- **原因**：涉及面太广，风险较大
 ```
 
 ### 细粒度（.ai-context/discussions/）
@@ -266,17 +276,12 @@ grep -r --include="*.py" -Pzo '(?s)@ai-context-start.*?@ai-context-end' /src/
 └── files.yaml
 ```
 
-CLAUDE.md 中引用：
-```markdown
-**详细讨论**：
-→ 见 .ai-context/discussions/2025-01-30-migrate-analysis.md
-```
-
 ## 重要说明
 
 1. **讨论优先** — 不急于生成，先分析和讨论
 2. **用户参与** — 浅层和深层分析都需要用户确认
-3. **记录分析** — 分析讨论写入讨论记录，保留迁移历史
-4. **零侵入可选** — 默认推荐独立文件方案，避免修改源码
-5. **渐进式** — 可以先做目录级，文件级后续补充
-6. **lint 提示** — 完成后提示用户可运行 lint 检查
+3. **经验教训优先** — 放在设计决策之前，方便快速扫描
+4. **记录精简** — 粗粒度保持简洁，详细内容链接到 discussions 目录
+5. **零侵入可选** — 默认推荐独立文件方案，避免修改源码
+6. **渐进式** — 可以先做目录级，文件级后续补充
+7. **lint 提示** — 完成后提示用户可运行 lint 检查

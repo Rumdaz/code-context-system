@@ -10,7 +10,7 @@
 
 ```yaml
 ---
-ai-context-version: 0.2.0
+ai-context-version: 0.2.1
 language: zh-CN  # 或 en
 ---
 ```
@@ -24,7 +24,7 @@ language: zh-CN  # 或 en
 
 ```markdown
 ---
-ai-context-version: 0.2.0
+ai-context-version: 0.2.1
 language: zh-CN
 ---
 
@@ -70,12 +70,22 @@ language: zh-CN
 
 ---
 
-# AI 讨论记录
+# 经验教训
 
-## [日期] [主题]
-**背景**：...
-**决策**：...
-**原因**：...
+### [日期]: [问题简述]
+- **现象**：[问题表现]
+- **原因**：[根本原因]
+- **方案**：[解决方案]
+- **详细**：→ .ai-context/discussions/[文件名].md（可选）
+
+---
+
+# 设计决策
+
+### [日期]: [决策主题]
+- **决定**：[做了什么决定]
+- **原因**：[为什么这样决定]
+- **详细**：→ .ai-context/discussions/[文件名].md（可选）
 ```
 
 ---
@@ -84,7 +94,7 @@ language: zh-CN
 
 ```markdown
 ---
-ai-context-version: 0.2.0
+ai-context-version: 0.2.1
 ---
 
 # @ai-context: [目录名]
@@ -208,7 +218,105 @@ exceptions.py:
 
 ---
 
-## 五、字段说明
+## 五、经验教训格式详解
+
+「经验教训」用于记录踩过的坑和解决方案，帮助后续 AI 避免重复踩坑。
+
+### 粗粒度（CLAUDE.md 中）
+
+保持精简，一眼能扫完：
+
+```markdown
+# 经验教训
+
+### 2025-01-30: 首次请求超时
+- **现象**：项目重启后首次 API 请求卡 60 秒
+- **原因**：OpenRouter 代理服务器冷启动延迟
+- **方案**：启动时发送预热请求
+- **详细**：→ .ai-context/discussions/2025-01-30-first-request-timeout.md
+
+### 2025-01-28: 数据库连接池耗尽
+- **现象**：高并发时出现连接超时
+- **原因**：连接池大小默认值太小
+- **方案**：调整 pool_size=20, max_overflow=10
+```
+
+### 细粒度（.ai-context/discussions/ 中）
+
+详细记录问题排查过程，供需要深入了解时参考：
+
+```markdown
+# 2025-01-30: 修复首次请求超时问题
+
+## 背景
+项目重启后，首次 API 请求会卡住约 60 秒
+
+## 问题排查
+通过添加调试钩子定位问题：
+- MCP 工具连接正常（约 2.6 秒）
+- AsyncClient 创建正常（约 26ms）
+- **首次 API 调用超时约 60 秒**，然后自动重试成功
+
+## 根本原因
+OpenRouter 代理服务器首次连接需要预热
+
+## 解决方案
+在应用启动时发送预热请求
+
+## 修改文件
+- `api/utils/warmup.py`: 新增预热工具
+- `app.py`: 添加启动事件
+```
+
+---
+
+## 六、设计决策格式详解
+
+「设计决策」用于记录重要的技术选型和架构决定，帮助后续 AI 理解「为什么这样设计」。
+
+### 粗粒度（CLAUDE.md 中）
+
+```markdown
+# 设计决策
+
+### 2025-01-30: 技术栈选型
+- **决定**：FastAPI + PostgreSQL + Redis
+- **原因**：团队熟悉，性能需求匹配
+- **详细**：→ .ai-context/discussions/2025-01-30-tech-stack.md
+
+### 2025-01-28: 目录结构
+- **决定**：src/api、src/services、src/models 三层架构
+- **原因**：职责分离，便于测试和维护
+```
+
+### 细粒度（.ai-context/discussions/ 中）
+
+```markdown
+# 2025-01-30: 技术栈选型
+
+## 背景
+新项目启动，需要确定技术栈
+
+## 候选方案
+1. Django + MySQL
+2. FastAPI + PostgreSQL
+3. Flask + MongoDB
+
+## 决定
+FastAPI + PostgreSQL + Redis
+
+## 原因
+- FastAPI：异步支持好，性能高，团队有经验
+- PostgreSQL：事务支持强，JSON 字段方便
+- Redis：缓存和会话管理
+
+## 待定
+- 是否需要消息队列（后续根据需求决定）
+```
+
+---
+
+## 七、字段说明
 
 | 字段 | 必填 | 说明 |
 |------|------|------|
@@ -221,3 +329,5 @@ exceptions.py:
 | provides | 文件级推荐 | 对外提供的接口/类/函数 |
 | internal | 文件级可选 | 依赖的内部模块 |
 | Notes | 可选 | 补充说明 |
+| 经验教训 | 仅项目级 | 踩坑记录，放在设计决策之前 |
+| 设计决策 | 仅项目级 | 重要决定，放在经验教训之后 |

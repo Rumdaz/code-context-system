@@ -1,11 +1,11 @@
 ---
 name: ai-context-init
-description: 为新项目初始化 AI Context 管理系统 v0.2.0。当用户想要设置 ai-context、说"初始化 ai-context"、"setup ai-context"，或想为新项目创建 AI 友好的上下文管理时使用此 skill。采用讨论式初始化，与用户协商后再决定项目结构。
+description: 为新项目初始化 AI Context 管理系统 v0.2.1。当用户想要设置 ai-context、说"初始化 ai-context"、"setup ai-context"，或想为新项目创建 AI 友好的上下文管理时使用此 skill。采用讨论式初始化，与用户协商后再决定项目结构。
 ---
 
 # AI Context Init
 
-为新项目初始化 AI Context 管理系统 v0.2.0。
+为新项目初始化 AI Context 管理系统 v0.2.1。
 
 ## 前置步骤
 
@@ -16,8 +16,9 @@ description: 为新项目初始化 AI Context 管理系统 v0.2.0。当用户想
 ## 概述
 
 此 skill 通过**讨论式初始化**为新项目设置 AI Context System，创建：
-- 根目录 `CLAUDE.md`（版本、语言、AI 指令、项目 context、讨论记录）
+- 根目录 `CLAUDE.md`（版本、语言、AI 指令、项目 context、经验教训、设计决策）
 - 各子目录的 `CLAUDE.md`
+- `.ai-context/discussions/` 目录（细粒度记录）
 - Git 仓库（可选）
 - 版本跟踪以支持未来升级
 
@@ -32,7 +33,7 @@ description: 为新项目初始化 AI Context 管理系统 v0.2.0。当用户想
 
 **注意**：如果用户用中文发起对话，默认使用中文；英文同理。可直接确认而非询问。
 
-语言设置影响所有 ai-context 内容：AI 指令、项目描述、目录说明、代码文件头部的 @ai-context、讨论记录。
+语言设置影响所有 ai-context 内容：AI 指令、项目描述、目录说明、代码文件头部的 @ai-context、经验教训、设计决策。
 
 ### 第二步：了解项目基本信息
 
@@ -83,37 +84,32 @@ AI 主导，用户确认：
 
 ```markdown
 ---
-ai-context-version: 0.2.0
+ai-context-version: 0.2.1
 language: {LANGUAGE}
 ---
 
 # AI 指令
 
-## 核心规则
+## 核心原则
+1. **先阅读，后行动** — 修改任何文件前，必须先阅读该文件及其所在目录的 CLAUDE.md
+2. **保持 Context 同步** — 修改代码后，同步更新相关的 CLAUDE.md 和 @ai-context
+3. **遵循项目规范** — 代码风格、命名规则、目录结构必须与现有代码保持一致
 
-### 如何理解这个项目
-1. 本项目使用 AI Context System 管理上下文
-2. 每个目录包含 `CLAUDE.md` 描述其结构和职责
-3. 每个代码文件头部包含 `@ai-context-start` 到 `@ai-context-end` 的元信息块
+## 跨 Session 规则
+1. **新 session 开始时**，先阅读本文件的「经验教训」和「设计决策」section
+2. **遇到问题时**，先搜索「经验教训」看是否有类似案例
+3. **做出重要决策时**，记录到「设计决策」section
+4. **解决了复杂问题时**，记录到「经验教训」section
 
-### 如何导航
-1. 了解某个目录：读取该目录的 `CLAUDE.md`
-2. 了解某个文件：读取文件头部的 `@ai-context` 块
-3. 向上回溯：通过 Path 字段找到父目录
-4. 向下/横向：通过 Structure 和 Internal Dependencies 导航
+## 文件操作规则
+- 创建新文件前：阅读目标目录的 CLAUDE.md，理解该目录的职责
+- 修改文件前：阅读文件头部的 @ai-context（如有）或 .ai-context/files.yaml
+- 删除文件前：确认没有其他模块依赖该文件（检查 @internal 引用）
 
-### 修改代码时的同步规则
-1. 新增文件：必须添加 `@ai-context` 头部信息
-2. 修改对外接口：必须同步更新该文件的 `@provides`
-3. 新增/删除文件：必须更新所在目录 `CLAUDE.md` 的 Structure
-4. 新增内部依赖：必须更新该文件的 `@internal`
-5. 检查是否需要更新父级目录的描述
-
-### 禁止事项
-1. 不得在 ai-context 中添加变更历史（用 git）
-2. 不得记录"被谁依赖"（只记录"依赖谁"）
-3. 不得省略 @path 字段
-4. 不得让 ai-context 与代码不一致
+## Context 层级
+1. **项目级**：根目录 CLAUDE.md — 整体架构、规范、经验教训、设计决策
+2. **目录级**：各目录 CLAUDE.md — 模块职责和内部结构
+3. **文件级**：@ai-context 注释或 .ai-context/files.yaml — 具体文件的接口说明
 
 ## 已启用插件
 
@@ -123,10 +119,10 @@ language: {LANGUAGE}
 
 # @ai-context: project-root
 
-## Project
-{PROJECT_NAME}
+## Path
+/
 
-## Description
+## Purpose
 {PROJECT_DESCRIPTION}
 
 ## Tech Stack
@@ -140,23 +136,31 @@ language: {LANGUAGE}
 
 ---
 
-# AI 讨论记录
+# 经验教训
 
-## {DATE}: 项目初始化
+（暂无，遇到问题并解决后记录在此）
 
-**结论**：
-{DISCUSSION_CONCLUSIONS}
+---
 
-**待定**：
-{PENDING_ITEMS}
+# 设计决策
 
-**背景**：
-{DECISION_CONTEXT}
+### {DATE}: 项目初始化
+- **决定**：{TECH_DECISIONS}
+- **原因**：{DECISION_REASONS}
+- **详细**：→ .ai-context/discussions/{DATE}-project-init.md（如有详细讨论）
+
+### {DATE}: 待定事项
+- **待定**：{PENDING_ITEMS}
+- **原因**：后续根据实际需求决定
 ```
 
 #### 子目录 CLAUDE.md 模板
 
 ```markdown
+---
+ai-context-version: 0.2.1
+---
+
 # @ai-context: {DIR_NAME}/
 
 ## Path
@@ -176,10 +180,13 @@ language: {LANGUAGE}
 
 1. 展示将创建的文件列表
 2. 用户确认后写入磁盘
-3. 如果初始化了 Git，询问是否进行首次提交
-4. 提示用户：
+3. 创建 `.ai-context/discussions/` 目录
+4. 如果初始化了 Git，询问是否进行首次提交
+5. 提示用户：
    - 后续可用 `ai-context-plugin` 添加插件
    - 新建代码文件时记得添加 `@ai-context` 头部
+   - 遇到问题解决后记录到「经验教训」
+   - 做出重要决策后记录到「设计决策」
 
 ## 文件级 Context 模板
 
@@ -233,9 +240,9 @@ language: {LANGUAGE}
 // @ai-context-end
 ```
 
-## 细粒度讨论记录（可选）
+## 细粒度记录（.ai-context/discussions/）
 
-如果初始化过程中有较长的讨论，可将详细内容保存到 `.ai-context/discussions/` 目录：
+如果初始化过程中有较长的讨论，将详细内容保存到 `.ai-context/discussions/` 目录：
 
 ```
 .ai-context/
@@ -243,18 +250,18 @@ language: {LANGUAGE}
     └── 2025-01-29-project-init.md
 ```
 
-在 CLAUDE.md 的讨论记录中添加索引：
+在 CLAUDE.md 的设计决策中添加链接：
 ```markdown
-**详细讨论**：
-→ 见 .ai-context/discussions/2025-01-29-project-init.md
+- **详细**：→ .ai-context/discussions/2025-01-29-project-init.md
 ```
 
 ## 重要说明
 
 1. **讨论优先** — 不急于生成，先和用户讨论清楚
 2. **自适应** — 用户有想法则用户主导，用户只有灵感则 AI 主导
-3. **记录决策** — 讨论结论和待定事项写入 AI 讨论记录
-4. **语言一致** — 所有内容跟随用户选择的语言
-5. **不选插件** — 插件管理交给 `ai-context-plugin`
-6. **路径完整** — 所有 @path 使用从项目根目录开始的完整路径
-7. **Git 可选** — 检查并询问是否初始化 Git
+3. **经验教训优先** — 放在设计决策之前，方便快速扫描踩过的坑
+4. **记录精简** — 粗粒度记录保持简洁，详细内容链接到 discussions 目录
+5. **语言一致** — 所有内容跟随用户选择的语言
+6. **不选插件** — 插件管理交给 `ai-context-plugin`
+7. **路径完整** — 所有 @path 使用从项目根目录开始的完整路径
+8. **Git 可选** — 检查并询问是否初始化 Git
