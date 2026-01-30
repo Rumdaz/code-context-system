@@ -121,7 +121,7 @@ description: 升级现有项目的 AI Context System 到最新版本（v0.2.1）
 v0.2.1 新特性：
 - Memory 结构重构：拆分为「经验教训」和「设计决策」两个 section
 - 跨 Session 规则：新 session 开始时先阅读历史经验和决策
-- Lint 支持：新增 ai-context-lint 检查和 Git hook 集成
+- Lint 支持：新增 ai-context-lint 检查和 Git hook 集成（可选启用）
 
 将进行以下变更：
 
@@ -129,6 +129,9 @@ v0.2.1 新特性：
   ✓ 更新版本号 0.2.0 → 0.2.1
   ✓ 更新 AI 指令（添加跨 Session 规则）
   ✓ 将「AI 讨论记录」迁移为「经验教训」+「设计决策」
+
+📁 .claude/settings.json（可选）
+  ? 添加 Git commit 前置检查 hook
 
 是否继续升级？
 ```
@@ -140,7 +143,52 @@ v0.2.1 新特性：
 2. 逐个修改需要升级的文件
 3. 验证修改后的文件格式正确
 
-### 第五步：验证并总结
+### 第五步：配置 Git Commit Hook（可选）
+
+升级到 v0.2.1 后，询问用户是否要启用 Git commit 前置检查：
+
+**询问用户**：
+```
+v0.2.1 新增了 Git commit 前置检查功能，可以在提交前自动检查 ai-context 是否同步。
+
+是否要启用此功能？（需要项目使用 Claude Code）
+```
+
+**如果用户同意**：
+
+1. 检查项目根目录是否有 `.claude/` 目录，没有则创建
+2. 检查是否已有 `.claude/settings.json`
+3. 合并或创建 hook 配置
+
+**Hook 配置内容**：
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "检查命令是否包含 git commit。如果不是，直接放行。如果是，先执行 ai-context-lint --staged --simple 检查本次提交涉及的文件是否符合 ai-context 规范。检查通过则放行，不通过则阻止并说明原因。"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**如果已有 settings.json**：
+- 读取现有配置
+- 合并 hooks 配置（保留用户已有的其他 hook）
+- 写回文件
+
+**如果用户拒绝**：
+- 跳过此步骤
+- 提示用户后续可以手动添加
+
+### 第六步：验证并总结
 
 升级完成后：
 1. 验证所有文件的格式
@@ -238,3 +286,4 @@ language: zh-CN
 5. **讨论式** — 展示升级计划，用户确认后再执行
 6. **可回滚** — 如果出错，用户可以用 git 回滚
 7. **记录升级** — 升级完成后在「设计决策」中记录此次升级
+8. **Hook 可选** — Git commit hook 是可选功能，用户可以选择是否启用
