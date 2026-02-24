@@ -800,11 +800,233 @@ OpenRouter 代理服务器首次连接需要预热
 
 ---
 
-## 下一步
+### 2025-02-02 Bug Fix #1：AI 指令模板过于简陋
+
+#### 问题
+
+用户测试 `ai-context-init` 时发现，生成的 CLAUDE.md 中 AI 指令部分太简陋，缺少讨论 #3 中定义的完整内容。
+
+#### 缺失的内容
+
+| 讨论 #3 定义 | 原模板状态 |
+|-------------|-----------|
+| 如何理解这个项目 | ❌ 缺失 |
+| 如何导航 | ❌ 缺失 |
+| 修改代码时的同步规则（5条） | ⚠️ 简化为3条 |
+| 禁止事项（4条） | ❌ 缺失 |
+| 自定义规则（如称呼偏好） | ❌ 缺失 |
+
+#### 修复内容
+
+1. 更新 `ai-instructions-template.md`，补充完整的 AI 指令内容
+2. 更新 `ai-context-init/SKILL.md` 中的模板
+3. 新增「自定义规则」section，支持用户个性化规则（如称呼偏好）
+4. 在讨论要点中增加「自定义规则」询问
+
+#### 修复后的 AI 指令结构
+
+1. 如何理解这个项目
+2. 如何导航
+3. 修改代码时的同步规则（5条）
+4. 禁止事项（4条）
+5. 跨 Session 规则
+6. 自定义规则（可选，如称呼偏好）
+7. Context 层级
+8. 已启用插件
+
+---
+
+### 2025-02-02 讨论 #11：Lint 增加 AI 指令完整性检查
+
+#### 问题
+
+修复 Bug #1 后，用户提问：lint 是否会检查 AI 指令部分的完整性？
+
+#### 背景
+
+原 lint skill 只检查：
+- 目录级：Path、Purpose、Structure
+- 文件级：@ai-context 块是否存在
+
+不检查根目录 CLAUDE.md 的 AI 指令是否完整。
+
+#### 两个选择
+
+1. **不改** — lint 只管代码同步，AI 指令由 init/migrate 保证正确
+2. **增加检查** — lint 在 `--full` 模式下也验证 AI 指令结构
+
+#### 决定
+
+**选择方案 2**：在 `--full` 模式下增加对根目录 CLAUDE.md 的 AI 指令结构检查。
+
+#### 修改内容
+
+更新 `ai-context-lint/SKILL.md`，在 `--full` 检查项中增加：
+
+**项目级（根目录 CLAUDE.md）**：
+- AI 指令是否包含必要 section：
+  - 如何理解这个项目
+  - 如何导航
+  - 修改代码时的同步规则
+  - 禁止事项
+  - 跨 Session 规则
+  - Context 层级
+- 经验教训 section 是否存在
+- 设计决策 section 是否存在
+
+#### 理由
+
+- init/migrate 可能出 bug，lint 可以作为二次验证
+- `--full` 模式本来就是彻底检查，增加这个检查合理
+- `--simple` 模式保持快速，不受影响
+
+---
+
+## 下一步（v0.2.x 已归档）
 1. ~~更新 `ai-context-init` Skill~~（已完成）
 2. ~~创建 `ai-context-upgrade` Skill~~（已完成）
 3. ~~创建 `ai-context-shared` Skill~~（已完成）
 4. ~~创建 `ai-context-migrate` Skill~~（已完成）
 5. ~~创建 `ai-context-lint` Skill~~（已完成 - v0.2.1）
-6. 创建 `ai-context-plugin` Skill
-7. ~~实现 Git Commit 前置检查 hook~~（已完成 - v0.2.1，集成在 lint skill 文档中）
+6. ~~创建 `ai-context-plugin` Skill~~（已废弃 — v0.3 中去掉插件概念）
+7. ~~实现 Git Commit 前置检查 hook~~（已完成 - v0.2.1，v0.3 中已废弃 hook 方案）
+
+---
+
+### 2026-02-24 讨论 #12：v0.3 架构重设计
+
+#### 背景
+
+v0.2.1 在 simugo-tools-v2 项目中实战运行约一个月，积累了大量使用经验。同时 Claude Code 新增了 Agent Teams、自定义 Agents、Worktree 隔离等原生能力，需要重新审视 AI Context System 的设计。
+
+#### 实战发现的问题
+
+1. **Skill 过多且冗余** — init、migrate、upgrade、lint、shared、plugin 六个 skill，实际上只有 init 在常用。Context 同步靠的不是 lint 工具，而是 Context Keeper 角色
+2. **根目录 CLAUDE.md 膨胀** — simugo 的根 CLAUDE.md 达到 669 行，经验教训和设计决策持续增长，新 session 消化成本高
+3. **Hook 方案不可行** — PreToolUse 拦截 git commit 触发 lint 的方案在实践中放弃
+4. **侵入式 @ai-context 胜出** — 实战中完全没有使用 files.yaml 独立文件方案
+5. **Agent 团队成为核心** — 4 角色 Agent 团队（Planner/Agent Architect/Developer/Context Keeper）成了日常开发的主要工作方式
+
+#### 设计决策
+
+##### 1. 单一 Skill 统一入口
+
+**决定**：将所有 skill 合并为一个 `ai-context-init`，既支持新项目也支持已有项目载入
+
+**原因**：
+- 实际使用只需要初始化一次，后续维护靠 Context Keeper
+- migrate 和 init 的区别仅是"是否有现有代码需要分析"
+- lint、upgrade、plugin 的能力在实战中证明不必要
+
+##### 2. 知识分层存储（解决根目录膨胀）
+
+**决定**：经验教训和设计决策不再集中在根目录，而是分层存储在对应模块的 CLAUDE.md 中
+
+**原因**：
+- 符合"文档即代码"原则 — 知识应该跟着它描述的代码走
+- 解决根目录膨胀 — 根 CLAUDE.md 只保留项目全局信息
+- 提高针对性 — AI 修改某模块时，只需读该模块的 CLAUDE.md 就能获得相关经验
+
+**判断规则**：只影响单个模块的 → 该模块 CLAUDE.md；跨模块/全局的 → 根目录
+
+##### 3. Context Keeper 为唯一固定角色
+
+**决定**：Context Keeper 是每个项目必须有的固定角色，其他角色根据项目讨论灵活配置
+
+**原因**：Context Keeper 是整个体系能运转的基石，没有它 context 就没人维护。而其他角色（Planner、Developer 等）取决于项目特点
+
+##### 4. init 同时搭建 Agent 团队
+
+**决定**：init skill 的职责扩展为搭建完整 AI 协作体系（Context 层 + Agent 层 + 编排层），不只是生成 CLAUDE.md
+
+**原因**：从实战看，CLAUDE.md 只是基础设施的一部分，真正让体系运转的是 Agent 团队 + 编排 skill 的组合
+
+##### 5. 通用编排 Skill（agent-team-run）
+
+**决定**：编排 skill 不预设固定工作流，而是动态读取 agent 定义、根据角色特征和任务复杂度自动编排
+
+**原因**：原版硬编码了 simugo 的 4 种工作流和具体角色名，不够通用。通用版通过 tools 字段自动分类角色（只读/实现/维护），按"只读先 → 实现中 → Context Keeper 最后"的原则动态编排
+
+##### 6. 阅读链路强约束
+
+**决定**：每个 agent 定义中都必须包含"阅读链路"规范，强制 agent 修改文件前先读对应目录的 CLAUDE.md
+
+**原因**：知识分层后，经验教训散布在各模块，如果 agent 不遵守阅读链路就会错过关键信息
+
+##### 7. 废弃的功能
+
+- **Hook 方案** — 实践证明 PreToolUse hook 拦截 git commit 不可行
+- **ai-context-lint** — Context 同步靠 Context Keeper 角色保证，不需要工具检查
+- **ai-context-plugin** — 项目特定规则直接写入 CLAUDE.md 的 AI 指令部分
+- **ai-context-shared** — 模板直接内联到 init skill 的 references 中
+- **files.yaml 方案** — 实战中侵入式方案完全胜出，去掉独立文件方案
+
+#### v0.3 文件产出
+
+```
+skills-v0.3/
+└── ai-context-init/
+    ├── SKILL.md                              ← 唯一的 skill
+    └── references/
+        ├── claude-md-format.md               ← CLAUDE.md 格式规范
+        ├── context-keeper-template.md        ← Context Keeper 模板
+        └── agent-team-run-template.md        ← 通用编排 skill 模板
+```
+
+#### 下一步
+
+1. 在新项目上实测 v0.3 init skill
+2. 根据实测反馈迭代
+3. 考虑是否适配 Claude Code Agent Teams 原生功能（当前方案基于 subagent，可并行评估）
+
+---
+
+### 2026-02-24 讨论 #13：测试规范
+
+#### 背景
+
+随着 AI 写的代码越来越多，人类逐渐失去对项目的掌控。测试用例是人类理解"AI 在干什么"的关键窗口。但 v0.3 对测试的规范几乎为空白，存在两个核心问题：
+
+1. **AI 在随机目录创建测试文件** — 无法从源文件路径推导出测试位置
+2. **测试可读性差** — 命名含糊、结构混乱，人看不懂 AI 在测什么
+
+#### 讨论过程
+
+##### 测试 agent 的问题
+
+讨论过是否需要专门的测试 agent。结论是**不需要**——独立的测试 agent 缺少写代码时的上下文，容易写出形式上覆盖但抓不住意图的测试。测试应由写代码的 agent 自己写，用规范约束怎么写、写在哪。
+
+##### 测试分类体系
+
+AI 分不清哪些测试能自己跑、哪些需要人来做（比如 LLM prompt 效果验证、需要启动服务的集成测试）。如果不加约束，AI 要么硬跑然后失败，要么 mock 了没意义的东西假装通过。
+
+解决方案：三级分类体系——
+
+| 类型 | 说明 | Agent 行为 |
+|------|------|-----------|
+| A - AI 独立完成 | 纯逻辑、不依赖外部服务 | 编写 + 运行 |
+| B - AI 写骨架，人来运行 | 依赖外部服务/真实环境 | 编写 + 标注 `@test-type: manual-run`，不运行 |
+| C - 人来设计 | 主观判断、验收测试 | 不创建，建议记录在 CLAUDE.md |
+
+#### 设计决策
+
+1. **测试由开发 agent 自己写**，不设独立测试 agent — 避免上下文脱节
+2. **三级分类体系（A/B/C）** — Agent 写测试前必须先判断分类，遵守边界
+3. **测试目录规范在 init 阶段确认** — 写入 CLAUDE.md AI 指令，所有 agent 遵守
+4. **可读性标准** — 命名描述行为不描述实现、Arrange/Act/Assert 三段式、语义化测试数据
+5. **Context Keeper 增加测试检查** — 检查测试位置、分类标注、命名质量
+6. **目录级 CLAUDE.md 可标注模块测试特殊说明** — 比如"本模块涉及 LLM 调用，大部分测试属于类型 B"
+
+#### 生成文件
+
+- `skills-v0.3/ai-context-init/references/test-conventions-template.md` — 新增
+- `skills-v0.3/ai-context-init/SKILL.md` — 更新（加入测试讨论环节）
+- `skills-v0.3/ai-context-init/references/claude-md-format.md` — 更新（加入测试 section）
+- `skills-v0.3/ai-context-init/references/context-keeper-template.md` — 更新（加入测试检查）
+
+#### 补充：已有文件保护规则
+
+针对已有项目重新跑 init 时，agent 定义等文件不能静默覆盖的问题，在 SKILL.md 第四步加入了文件保护规则：
+- Agent 定义文件不覆盖，对比后列出缺失规范，用户选择追加或跳过
+- CLAUDE.md 保留已有经验教训和设计决策，只提示缺失 section
+- 已有测试文件保留，在目录 CLAUDE.md 标注「历史测试尚未按新规范重构」

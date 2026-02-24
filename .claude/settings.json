@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "检查命令是否包含 git commit。如果不是，直接放行。如果是，先执行 ai-context-lint --staged --simple 检查本次提交涉及的文件是否符合 ai-context 规范。检查通过则放行，不通过则阻止并说明原因。"
+          }
+        ]
+      }
+    ]
+  }
+}
