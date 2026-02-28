@@ -1030,3 +1030,54 @@ AI 分不清哪些测试能自己跑、哪些需要人来做（比如 LLM prompt
 - Agent 定义文件不覆盖，对比后列出缺失规范，用户选择追加或跳过
 - CLAUDE.md 保留已有经验教训和设计决策，只提示缺失 section
 - 已有测试文件保留，在目录 CLAUDE.md 标注「历史测试尚未按新规范重构」
+
+---
+
+### 2026-02-28 讨论 #14：TDD 流程与 Test Architect 角色
+
+#### 背景
+
+讨论 #13 确定了测试规范，但核心流程是"开发 agent 写完代码后自己补测试"。用户希望贯彻 TDD——先写测试定义行为，再让开发 agent 实现至测试通过。这需要测试编写和代码实现由不同角色负责。
+
+#### 讨论过程
+
+##### Test Architect 角色的引入
+
+讨论 #13 中否决了独立测试 agent（理由是上下文脱节），但 TDD 场景不同：
+- "写完代码后补测试"——测试 agent 缺实现上下文，会写形式化的无意义测试 → 不需要独立 agent
+- "写代码前定义测试"——测试 agent 需要的是**需求上下文**，不需要知道实现 → 适合独立 agent
+
+TDD 中测试和实现的分离恰恰是设计意图——测试从使用者视角写，不和实现耦合。
+
+##### API 接口测试的可行性
+
+用户的项目接口都有认证保护，担心测试效果。分析后确定分层策略：
+- 逻辑层：TestClient + 依赖注入绕过认证（类型 A），覆盖路由/校验/权限/响应格式
+- 集成层：需要启动服务 + curl（类型 B），标注 manual-run
+
+这意味着大部分接口行为可以在不启动服务的情况下测试，覆盖率在 50-65%（纯 AI 可独立完成），加上类型 B 由人运行后可到 75-85%。
+
+##### TDD 流程设计
+
+```
+新功能：[Planner] → Test Architect → 用户审阅 → Developer → Context Keeper
+Bug 修复：Test Architect(复现测试) → Developer(修复) → Context Keeper
+功能变更：Test Architect(更新测试) → 用户审阅 → Developer(改代码) → Context Keeper
+```
+
+关键节点：Test Architect 完成后**必须暂停等待用户审阅**——测试即需求规范，用户通过审阅测试来掌控 AI 在做什么。
+
+#### 设计决策
+
+1. **新增 Test Architect 可选角色** — 在 init 讨论阶段，如果用户希望贯彻 TDD 则建议启用
+2. **TDD 和非 TDD 共存** — Test Architect 是可选角色，不启用时测试仍由开发 agent 写（讨论 #13 的模式）
+3. **用户审阅是必须的暂停点** — agent-team-run 在 Test Architect 完成后必须暂停
+4. **API 测试分层策略** — TestClient + 依赖注入作为类型 A，真实服务测试作为类型 B
+5. **Developer 不随意改测试** — 如果认为测试不合理，暂停报告，由用户决定
+
+#### 生成文件
+
+- `skills-v0.3/ai-context-init/references/test-architect-template.md` — 新增
+- `skills-v0.3/ai-context-init/SKILL.md` — 更新（角色建议表加入 Test Architect，使用指南加入 TDD 流程）
+- `skills-v0.3/ai-context-init/references/agent-team-run-template.md` — 更新（角色分类加入测试角色，TDD 编排流程）
+- `skills-v0.3/ai-context-init/references/test-conventions-template.md` — 更新（API 测试分层策略，TDD 流程说明）

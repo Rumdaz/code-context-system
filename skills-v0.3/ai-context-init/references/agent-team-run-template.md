@@ -47,7 +47,8 @@ description: 启动 Agent 团队执行任务。自动读取 .claude/agents/ 中�
 | 类型 | 判断依据 | 执行顺序 |
 |------|----------|----------|
 | **只读角色** | tools 中无 Write/Edit/Bash | 先执行（调研、规划、分析） |
-| **实现角色** | tools 中有 Write/Edit/Bash | 中间执行（开发、实现） |
+| **测试角色** | name 为 test-architect | 在只读角色之后、实现角色之前执行 |
+| **实现角色** | tools 中有 Write/Edit/Bash（且非 test-architect） | 中间执行（开发、实现） |
 | **Context 维护** | name 为 context-keeper | 最后执行 |
 
 #### 任务复杂度判断
@@ -104,10 +105,19 @@ Task tool:
 - 不需要传入上游输出（通常是首个执行的角色）
 - **提醒阅读相关目录的 CLAUDE.md**（经验教训和设计决策）
 
+##### 测试角色（Test Architect，如有）
+- prompt 中包含用户需求 + 只读角色的输出（如有）
+- 要求输出失败的测试用例作为实现规范
+- **运行类型 A 测试确认确实 fail（不是语法错误）**
+- 输出后**暂停等待用户审阅**——这是人类掌控的关键节点
+- 用户确认后再启动实现角色
+- **提醒阅读相关目录的 CLAUDE.md 和已有测试文件**
+
 ##### 实现角色（开发/编辑类）
 - prompt 中包含上游所有输出
+- **如有 Test Architect 参与**：明确告知"让以下测试通过"，附上测试文件路径和测试清单
+- 要求实际编写代码并运行测试验证通过
 - 明确列出需要修改/创建的文件
-- 要求实际编写代码并测试
 - **提醒：修改文件前必须先阅读目标目录的 CLAUDE.md 和文件的 @ai-context**
 
 ##### Context Keeper（固定最后执行）
@@ -155,6 +165,20 @@ Task tool:
 如果某个 agent 的输出表明任务比预想的大或小：
 - 暂停并告知用户
 - 建议是否需要调整参与角色
+
+### TDD 流程（有 Test Architect 时）
+
+标准 TDD 编排顺序：
+
+```
+[Planner（如有）] → Test Architect → 用户审阅 → Developer → Context Keeper
+```
+
+关键节点：
+- Test Architect 完成后**必须暂停**，等用户确认测试用例合理后再继续
+- Developer 的目标是"让测试通过"，prompt 中附上测试文件路径
+- 如果 Developer 认为某个测试不合理，暂停并报告，由用户决定是否修改测试
+- 功能变更时：Test Architect 先更新测试 → 用户审阅 → Developer 改代码
 
 ### 多轮迭代
 

@@ -75,7 +75,68 @@ class TestAgentPromptQuality:
 
 ---
 
-## 二、目录规范
+## 二、API 接口测试分层策略
+
+对于有认证保护的 API 接口，采用分层测试避免"要么不测，要么得启动整个服务"的困境。
+
+### 逻辑层测试（类型 A）— 使用 TestClient + 依赖注入
+
+不需要启动服务，不需要 curl，在进程内模拟请求：
+
+```python
+from fastapi.testclient import TestClient
+from app.main import app
+from app.deps import get_current_user
+
+# Override 认证依赖，绕过真实认证
+app.dependency_overrides[get_current_user] = lambda: User(id=1, name="测试用户")
+client = TestClient(app)
+
+def test_get_profile_returns_user_email():
+    # Arrange
+    expected_email = "test@example.com"
+
+    # Act
+    response = client.get("/api/users/me")
+
+    # Assert
+    assert response.status_code == 200
+    assert response.json()["email"] == expected_email
+```
+
+**可覆盖**：路由逻辑、参数校验、权限判断、响应格式、错误处理路径、业务逻辑分支。
+
+### 集成层测试（类型 B）— 需要真实服务
+
+真实认证流程、LLM 调用、数据库写入等必须标注 manual-run：
+
+```python
+# @test-type: manual-run
+# @requires: uvicorn main:app --port 8000
+# @requires: 有效的数据库连接
+# @requires: OPENAI_API_KEY 环境变量
+
+def test_real_login_flow_returns_valid_jwt():
+    """
+    人工运行：验证真实的登录→获取 token→带 token 请求的完整流程。
+    """
+```
+
+### 其他框架的等价方案
+
+| 框架 | 类型 A 工具 | 依赖注入方式 |
+|------|------------|-------------|
+| FastAPI | TestClient | `dependency_overrides` |
+| Django | Django TestCase / Client | `@override_settings`, `mock.patch` |
+| Express | supertest | 中间件替换 |
+| Go (gin/echo) | httptest | 接口注入 |
+| Spring Boot | MockMvc | `@MockBean` |
+
+init 时根据项目框架选择对应方案，写入模块 CLAUDE.md 的「测试说明」中。
+
+---
+
+## 三、目录规范
 
 测试目录结构必须在 init 阶段确认，并写入根目录 CLAUDE.md 的 AI 指令中。
 
@@ -140,7 +201,7 @@ project-root/
 
 ---
 
-## 三、可读性标准
+## 四、可读性标准
 
 ### 测试命名
 
@@ -211,7 +272,7 @@ expired_user = User(name="已过期用户", email="expired@example.com", status=
 
 ---
 
-## 四、与 Agent 体系的集成
+## 五、与 Agent 体系的集成
 
 ### Agent 定义中的测试约束
 
@@ -239,6 +300,22 @@ Context Keeper 在流程最后应增加以下检查：
 - [ ] 测试命名是否描述了行为而非实现
 ```
 
+### TDD 流程（有 Test Architect 时）
+
+如果项目配置了 Test Architect 角色，测试流程变为 TDD：
+
+```
+新功能：Test Architect 写失败测试 → 用户审阅 → Developer 实现至通过
+Bug 修复：Test Architect 写复现测试 → Developer 修复至通过
+功能变更：Test Architect 更新测试 → 用户审阅 → Developer 改代码至通过
+```
+
+关键原则：
+- Test Architect 只写测试，不碰源码
+- Developer 的目标是"让测试通过"，不随意修改测试
+- 用户审阅测试是人类掌控项目的关键节点
+- 测试是需求的可执行规范，可读性是第一优先级
+
 ### 目录级 CLAUDE.md 中的测试信息
 
 如果某个模块有特殊的测试注意事项，记录在该目录的 CLAUDE.md 中：
@@ -248,6 +325,9 @@ Context Keeper 在流程最后应增加以下检查：
 
 本模块涉及 LLM 调用，大部分测试属于类型 B（AI 写骨架，人来运行）。
 纯逻辑部分（prompt 模板拼接、参数校验）可以写类型 A 测试。
+
+API 接口测试使用 TestClient + dependency_overrides 绕过认证（类型 A）。
+真实认证流程的端到端测试标注 manual-run（类型 B）。
 
 不要尝试 mock LLM 的返回值来测试 prompt 效果——这种 mock 没有意义。
 ```

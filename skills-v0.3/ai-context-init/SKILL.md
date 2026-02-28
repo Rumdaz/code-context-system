@@ -12,6 +12,7 @@ description: 为项目初始化 AI Context 管理体系 v0.3。创建分层 CLAU
 请先阅读以下 references 了解格式规范：
 - `references/claude-md-format.md` — CLAUDE.md 格式规范（含分层经验教训/设计决策）
 - `references/context-keeper-template.md` — Context Keeper agent 模板（固定角色）
+- `references/test-architect-template.md` — Test Architect agent 模板（TDD 可选角色）
 - `references/agent-team-run-template.md` — 通用编排 skill 模板
 - `references/test-conventions-template.md` — 测试规范模板（分类、目录、可读性）
 
@@ -92,6 +93,7 @@ description: 为项目初始化 AI Context 管理体系 v0.3。创建分层 CLAU
 |----------|---------------|
 | 有复杂技术选型 | Planner（调研 + 方案设计） |
 | 需要写代码 | Developer（代码实现） |
+| 希望贯彻 TDD | Test Architect（在开发前编写测试规范）— 参照 `references/test-architect-template.md` |
 | 涉及 AI/LLM | Agent Architect（Prompt + Agent 设计） |
 | 有前端界面 | UI Developer / Designer |
 | 有数据处理 | Data Analyst |
@@ -242,6 +244,14 @@ model: {模型}
 #### 启动团队执行任务
 告诉 AI"使用 agent-team-run 执行：{任务描述}"
 
+#### TDD 流程（如配置了 Test Architect）
+1. Test Architect 根据需求编写失败测试
+2. **用户审阅测试**（这是人类掌控的关键节点）
+3. Developer 实现代码直到测试通过
+4. Context Keeper 更新文档
+
+Bug 修复也类似：Test Architect 写复现测试 → Developer 修复 → Context Keeper 同步
+
 #### 单独使用某个角色
 使用 Task tool 直接启动：
   subagent_type: "{agent-name}"
@@ -256,6 +266,7 @@ model: {模型}
 - 经验教训和设计决策记录在对应模块的 CLAUDE.md 里，不要全堆在根目录
 - 每个 agent 修改代码前必须先阅读对应目录的 CLAUDE.md
 - Context Keeper 是每次开发流程的最后一环，确保知识不丢失
+- TDD 流程中，Test Architect 写的测试是给人审阅的需求规范，可读性是第一优先级
 ```
 
 ## 重要说明
